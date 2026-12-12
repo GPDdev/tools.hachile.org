@@ -7,7 +7,7 @@
   <meta name="description" content="Hachile 推荐的校园资源与实用网站。">
   <title>Hachile Tools · 常用网址导航</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23212121'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-size='39'%3E🛠%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/style.css?v=unigun1">
   <script>
     const savedTheme = localStorage.getItem('tools-theme');
     document.documentElement.dataset.theme = savedTheme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
@@ -44,6 +44,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
         </button>
       </form>
+      <div class="favorites-bar">
+        <button type="button" id="only-saved" aria-pressed="false">我的收藏 0</button>
+        <div id="unigun" aria-live="polite"></div>
+      </div>
       <p class="search-status" id="search-status" role="status" aria-live="polite" hidden></p>
 
       <section class="section" aria-labelledby="quick-title">
@@ -137,29 +141,71 @@
     <footer>© 2026 Hachile Tools · 推荐网站导航</footer>
   </div>
 
-  <script>
+  <script type="module">
+    import { uniGun } from './unigun.js';
     const search = document.querySelector('.search');
     const searchInput = search.elements.q;
     const searchStatus = document.getElementById('search-status');
     const sections = [...document.querySelectorAll('main .section')];
+    const onlySaved = document.getElementById('only-saved');
+    const cards = [...document.querySelectorAll('.link-card')];
+    const urls = new Set(cards.map(card => card.href));
+    let saved = new Set();
+    let favoritesOnly = false;
     function filterTools() {
       const query = searchInput.value.trim().toLocaleLowerCase();
       let matches = 0;
       sections.forEach((section, index) => {
         if (index === 0) {
-          section.hidden = Boolean(query);
+          section.hidden = Boolean(query) || favoritesOnly;
           return;
         }
         const cards = [...section.querySelectorAll('.link-card')];
         cards.forEach(card => {
-          card.hidden = Boolean(query) && !(card.textContent + ' ' + card.href).toLocaleLowerCase().includes(query);
+          card.hidden = (favoritesOnly && !saved.has(card.href)) ||
+            (Boolean(query) && !(card.textContent + ' ' + card.href).toLocaleLowerCase().includes(query));
+          card.parentElement.hidden = card.hidden;
           if (!card.hidden) matches++;
         });
-        section.hidden = Boolean(query) && cards.every(card => card.hidden);
+        section.hidden = cards.every(card => card.hidden);
       });
-      searchStatus.hidden = !query;
-      searchStatus.textContent = query ? `找到 ${matches} 个工具` : '';
+      searchStatus.hidden = !query && (!favoritesOnly || matches > 0);
+      searchStatus.textContent = query ? `找到 ${matches} 个工具` : '点击工具旁的星标即可加入收藏。';
     }
+    onlySaved.onclick = () => {
+      favoritesOnly = !favoritesOnly;
+      onlySaved.setAttribute('aria-pressed', String(favoritesOnly));
+      filterTools();
+    };
+    const stars = cards.map(card => {
+      const box = document.createElement('div');
+      box.className = 'tool-card';
+      const star = document.createElement('button');
+      star.type = 'button';
+      star.className = 'save-star';
+      star.onclick = async () => {
+        star.disabled = true;
+        try { await account.toggle(card.href); }
+        finally { star.disabled = false; }
+      };
+      card.replaceWith(box);
+      box.append(card, star);
+      return { card, star };
+    });
+    const account = uniGun({
+      site: 'tools', localKey: 'hachile-tools-favorites-v1', valid: url => urls.has(url),
+      changed(items) {
+        saved = items;
+        onlySaved.textContent = '我的收藏 ' + items.size;
+        for (const { card, star } of stars) {
+          const active = items.has(card.href);
+          star.textContent = active ? '★' : '☆';
+          star.setAttribute('aria-pressed', String(active));
+          star.setAttribute('aria-label', (active ? '取消收藏' : '收藏') + card.querySelector('strong').textContent);
+        }
+        filterTools();
+      }
+    });
     search.addEventListener('submit', event => { event.preventDefault(); filterTools(); });
     searchInput.addEventListener('input', filterTools);
     document.getElementById('theme-toggle').addEventListener('click', () => {
