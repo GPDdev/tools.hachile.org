@@ -178,6 +178,49 @@ footer { width: min(1116px, 100%); margin: 20px auto 0; color: #909090; font-siz
 :root[data-theme="dark"] .link-card:hover, :root[data-theme="dark"] .link-card:focus-visible { border-color: #777; background: #303030; }
 :root[data-theme="dark"] .card-copy small { color: #aaa; }
 
+.stardust {
+  --comet: url("./comet.svg") 3 3;
+  --surface: #fff;
+  --glint: 50% 50%;
+  cursor: var(--comet), auto;
+}
+.stardust .page a, .stardust .sidebar a, .stardust button:enabled { cursor: var(--comet), pointer; }
+.stardust input { cursor: text; }
+.pointer-sky {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 8;
+  pointer-events: none;
+}
+.stardust .link-card { position: relative; isolation: isolate; }
+.stardust .link-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(135px circle at var(--glint), #53deff3b, #956aff18 58%, transparent) padding-box,
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    radial-gradient(170px circle at var(--glint), #36d4ef, #956aff 55%, #9686fa50) border-box;
+  box-shadow: 0 6px 18px #5157cb15;
+  opacity: 0;
+  transition: opacity .18s;
+}
+.stardust[data-theme="dark"] { --surface: #272731; }
+.stardust .tool-card:hover .link-card::before { opacity: 1; }
+.stardust .tool-card:hover .link-card { transform: translateY(-2px); }
+.stardust .tool-card:hover small { color: #565665; }
+.stardust[data-theme="dark"] .tool-card:hover small { color: #c6c6d4; }
+.stardust .tool-card .link-card:active { transform: scale(.98); }
+.stardust .save-star { transition: transform .25s cubic-bezier(.3, 1.8, .5, 1); }
+.stardust .save-star:hover { transform: translateY(-50%) rotate(12deg) scale(1.18); }
+.stardust .save-star:active { transform: translateY(-50%) scale(.85); }
+
 @media (max-width: 1100px) { .card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 760px) {
   .sidebar { display: none; }
