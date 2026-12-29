@@ -1,12 +1,5 @@
 // First-party UniGun client. The browser handles the HttpOnly session cookie.
-const strings = {
-  zh: ['使用 UniGun 登录', '退出本站', '导入本机收藏', '收藏已与 UniGun 账号同步。', '未能同步。请检查网络或重新登录。', '收藏保存在当前浏览器中。', '正在同步'],
-  en: ['Sign in with UniGun', 'Sign out here', 'Import local favorites', 'Favorites sync with your UniGun account.', 'Sync failed. Check your connection or sign in again.', 'Favorites are stored in this browser.', 'Syncing'],
-  ja: ['UniGun でログイン', 'このサイトからログアウト', '端末のお気に入りを追加', 'お気に入りは UniGun と同期されます。', '同期できません。接続を確認するか、再度ログインしてください。', 'お気に入りはこのブラウザに保存されます。', '同期中'],
-  de: ['Mit UniGun anmelden', 'Hier abmelden', 'Lokale Favoriten übernehmen', 'Favoriten werden mit UniGun synchronisiert.', 'Synchronisierung fehlgeschlagen. Verbindung prüfen oder erneut anmelden.', 'Favoriten werden in diesem Browser gespeichert.', 'Synchronisierung läuft']
-};
-
-export function uniGun({ site, localKey, valid, changed, language = () => 'zh' }) {
+export function uniGun({ site, localKey, valid, changed, labels }) {
   const local = location.origin === (site === 'events' ? 'http://localhost:18790' : 'http://localhost:18791');
   const portal = local ? 'http://localhost:18787' : 'https://unigun.hachile.org';
   const supported = local || location.origin === 'https://' + site + '.hachile.org';
@@ -22,6 +15,11 @@ export function uniGun({ site, localKey, valid, changed, language = () => 'zh' }
       if (last && Date.now() - last.at < 900000) {
         url.search = last.search;
         url.hash = last.hash;
+        if (last.path !== url.pathname && [...document.querySelectorAll('#languages a')].some(link => link.pathname === last.path)) {
+          url.pathname = last.path;
+          location.replace(url);
+          return;
+        }
       }
     } catch { /* Storage can be disabled. */ }
     history.replaceState(null, '', url);
@@ -53,7 +51,7 @@ export function uniGun({ site, localKey, valid, changed, language = () => 'zh' }
   }
 
   function draw() {
-    const [login, logout, merge, cloud, error, localText, pending] = strings[language()] || strings.zh;
+    const { login, logout, merge, cloud, error, localText, pending } = labels;
     if (note) note.textContent = user ? cloud : localText;
     bar.replaceChildren();
     if (!supported) return;
@@ -68,7 +66,7 @@ export function uniGun({ site, localKey, valid, changed, language = () => 'zh' }
     if (!user) {
       control(login, () => {
         try {
-          sessionStorage.setItem(returnKey, JSON.stringify({ search: location.search, hash: location.hash, at: Date.now() }));
+          sessionStorage.setItem(returnKey, JSON.stringify({ path: location.pathname, search: location.search, hash: location.hash, at: Date.now() }));
         } catch { /* Returning to the home page still works. */ }
         location.assign(portal + '/?connect=' + site);
       });

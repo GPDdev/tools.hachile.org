@@ -1,0 +1,157 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const root = new URL('./', import.meta.url);
+const read = path => JSON.parse(readFileSync(new URL(path, root), 'utf8'));
+const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+const origin = 'https://tools.hachile.org';
+const locales = {
+  zh: ['zh-CN', '简体中文'], fz: ['zh-Hant', '繁體中文'], en: ['en', 'English'],
+  ja: ['ja', '日本語'], ko: ['ko', '한국어'], de: ['de', 'Deutsch'],
+  fr: ['fr', 'Français'], it: ['it', 'Italiano']
+};
+const route = code => code === 'zh' ? '/' : `/${code}/`;
+const languages = Object.keys(locales);
+const texts = Object.fromEntries(languages.map(code => [code, read(`locales/${code}.json`)]));
+const { quick, ...groups } = read('data/catalog.json');
+const tools = Object.values(groups).flat();
+const byId = new Map(tools.map(tool => [tool.id, tool]));
+const icons = { quick: '⭐', campus: '🎓', community: '👥', study: '💻', research: '🔬', simulation: '⚙️', daily: '🧰', utility: '🗺️', interactive: '🎮' };
+const sections = Object.keys(icons);
+const lists = { quick: quick.map(id => byId.get(id)), ...groups };
+if (new Set(tools.map(tool => tool.url)).size !== tools.length || byId.size !== tools.length) {
+  throw new Error('Each tool needs a unique id and URL.');
+}
+if (new Set(quick).size !== quick.length || lists.quick.includes(undefined)) throw new Error('Invalid shortcut list');
+for (const tool of tools) {
+  if (!['https:', 'http:'].includes(new URL(tool.url).protocol) || !tool.icon) throw new Error(tool.id);
+}
+function validate(reference, value, key) {
+  if (typeof reference === 'string') {
+    if (typeof value !== 'string' || !value.trim() || (reference.includes('{n}') && !value.includes('{n}'))) {
+      throw new Error(`Invalid translation: ${key}`);
+    }
+    return;
+  }
+  if (!value || Object.keys(value).length !== Object.keys(reference).length) throw new Error(`Mismatched entries: ${key}`);
+  for (const name in reference) validate(reference[name], value[name], `${key}.${name}`);
+}
+for (const code of languages) validate(texts.zh, texts[code], code);
+if (Object.keys(texts.zh.cards).length !== tools.length || Object.keys(lists).length !== sections.length) {
+  throw new Error('Update catalog entries and translations together.');
+}
+
+function svg(body, name = '') {
+  return `<svg aria-hidden="true" class="icon ${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+}
+const globe = svg('<circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/><path d="M2.5 12h19"/>');
+const chevron = svg('<path d="m6 9 6 6 6-6"/>', 'chevron');
+const sun = svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>', 'sun');
+const moon = svg('<path d="M20.8 14.6A9.3 9.3 0 0 1 9.4 3.2 9.1 9.1 0 1 0 20.8 14.6Z"/>', 'moon');
+const menu = svg('<path d="M4 6h16M4 12h16M4 18h16"/>');
+const magnifier = svg('<circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/>');
+
+function render(code) {
+  const [lang, name] = locales[code];
+  const { ui, nav, headings, messages, cards } = texts[code];
+  const alternate = languages.map(key => `<link rel="alternate" hreflang="${locales[key][0]}" href="${origin}${route(key)}">`);
+  const options = languages.map(key => {
+    const [tag, label] = locales[key];
+    return `<a href="${route(key)}" lang="${tag}" hreflang="${tag}"${key === code ? ' aria-current="true"' : ''}>${label}</a>`;
+  });
+  const sidebar = sections.map(key =>
+    `<a class="side-link" href="#${key === 'quick' ? 'top' : key}" title="${escape(headings[key])}"><span class="side-icon" aria-hidden="true">${icons[key]}</span><span>${escape(nav[key])}</span></a>`
+  );
+  function card({ id, url, icon, keywords }) {
+    const [title, detail] = cards[id];
+    const aliases = new Set([keywords, texts.zh.cards[id][0], texts.en.cards[id][0]].filter(alias => alias && alias !== title));
+    const extra = aliases.size ? ` data-keywords="${escape([...aliases].join(' '))}"` : '';
+    return `<a class="link-card" href="${escape(url)}"${extra} target="_blank" rel="noopener noreferrer"><span class="card-icon" aria-hidden="true">${escape(icon)}</span><span class="card-copy"><strong>${escape(title)}</strong><small>${escape(detail)}</small></span></a>`;
+  }
+  function section(key) {
+    const first = key === 'quick';
+    const tag = first ? 'h1' : 'h2';
+    const all = first ? `<a href="#campus">${escape(ui.all)}</a>` : '';
+    return `      <section class="section" id="${key}" aria-labelledby="${key}-title">
+        <div class="section-heading"><${tag} id="${key}-title">${escape(headings[key])}</${tag}>${all}</div>
+        <div class="card-grid">
+          ${lists[key].map(card).join('\n          ')}
+        </div>
+      </section>`;
+  }
+
+  return `<!doctype html>
+<!-- Generated by build.mjs. Edit data/catalog.json and locales/*.json. -->
+<html lang="${lang}" data-locale="${code}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fafafa">
+  <meta name="description" content="${escape(ui.description)}">
+  <title>Hachile Tools | ${escape(ui.title)}</title>
+  <link rel="canonical" href="${origin}${route(code)}">
+  ${alternate.join('\n  ')}
+  <link rel="alternate" hreflang="x-default" href="${origin}/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23212121'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-size='39'%3E🛠%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css?v=languages1">
+  <script>
+    let theme;
+    try { theme = localStorage.getItem('tools-theme'); } catch {}
+    if (theme !== 'dark' && theme !== 'light') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#212121' : '#fafafa';
+  </script>
+  <script type="module" src="/app.js?v=languages1"></script>
+  <script type="module" src="/pointer-effects.js?v=stardust1"></script>
+</head>
+<body>
+  <div class="page" id="top">
+    <header class="toolbar">
+      <button id="category-toggle" type="button" aria-controls="categories" aria-expanded="false" aria-label="${escape(ui.categories)}">${menu}</button>
+      <nav class="sidebar" id="categories" aria-label="${escape(ui.categories)}">
+        <div class="side-links">
+          ${sidebar.join('\n          ')}
+        </div>
+      </nav>
+      <details id="languages">
+        <summary aria-label="${escape(ui.language)}" title="${escape(ui.language)}">${globe}<span>${name}</span>${chevron}</summary>
+        <div>
+          ${options.join('\n          ')}
+        </div>
+      </details>
+      <button id="theme-toggle" type="button" aria-label="${escape(messages.dark)}">${sun}${moon}</button>
+    </header>
+
+    <main class="content">
+      <form class="search" role="search">
+        <span class="search-provider">${escape(ui.search)}</span>
+        <input name="q" type="search" placeholder="${escape(ui.placeholder)}" aria-label="${escape(ui.search)}" autocomplete="off">
+        <button type="submit" aria-label="${escape(ui.search)}">${magnifier}</button>
+      </form>
+      <div class="favorites-bar">
+        <button type="button" id="only-saved" aria-pressed="false">${escape(messages.saved)} 0</button>
+        <div id="unigun" aria-live="polite"></div>
+      </div>
+      <p class="search-status" id="search-status" role="status" hidden></p>
+
+${sections.map(section).join('\n\n')}
+    </main>
+    <footer>© 2026 Hachile Tools <a href="https://site.hachile.org/terms/${['zh', 'fz'].includes(code) ? '' : 'en/'}#tools">${escape(ui.privacy)}</a></footer>
+  </div>
+  <script type="application/json" id="messages">${JSON.stringify(messages).replaceAll('<', '\\u003c')}</script>
+  <script defer src="https://site.hachile.org/guide/embed-v1.js" integrity="sha384-Jwi9i9OC1APZ2h+zSwaFtfD6y4o9ZO8B/gTj1KJpLCWQmmEM4Kt9HVjHb44LIB/c" crossorigin="anonymous" referrerpolicy="origin"></script>
+</body>
+</html>
+`;
+}
+const pages = languages.map(code => [new URL('.' + route(code), root), render(code)]);
+for (const [directory, html] of pages) {
+  const file = new URL('index.html', directory);
+  if (process.argv.includes('--check')) {
+    if (readFileSync(file, 'utf8').replaceAll('\r\n', '\n') !== html) throw new Error(`Stale page: ${fileURLToPath(file)}`);
+  } else {
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(file, html);
+  }
+}
+console.log(`${pages.length} languages, ${tools.length} tools, ${quick.length} shortcuts`);
